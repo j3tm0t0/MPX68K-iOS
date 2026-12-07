@@ -38,6 +38,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             do {
                 // 他のアプリの音と混在させる
                 try session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+                // A short hardware IO buffer; the AudioQueue's own buffers set most of the latency.
+                try? session.setPreferredIOBufferDuration(0.005)
                 try session.setActive(true)
             } catch {
                 errorLog("Audio session setup failed: \(error)", category: .audio)
