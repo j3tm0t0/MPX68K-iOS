@@ -1,0 +1,31 @@
+name: iOS Build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  ios-build:
+    name: iOS app build (Xcode 27.1)
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify Xcode 27.1 and iOS 27.1 SDK
+        run: |
+          xcodebuild -version
+          xcodebuild -version | grep -q "Xcode 27.1"
+          xcodebuild -showsdks | grep -i "iphonesimulator27.1"
+      - name: Build MPX68K iOS (simulator, unsigned)
+        run: |
+          xcodebuild -project "MPX68K iOS.xcodeproj" -scheme "MPX68K iOS" -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$PWD/DerivedData" CODE_SIGNING_ALLOWED=NO build
+      - name: Verify the app was built against the 27.1 SDK
+        run: |
+          APP_INFO=$(find DerivedData/Build/Products -name "*.app" -path "*iphonesimulator*" -exec ls -d {}/Info.plist \; | head -1)
+          echo "App Info.plist: $APP_INFO"
+          DTSDK=$(/usr/libexec/PlistBuddy -c "Print :DTSDKName" "$APP_INFO")
+          echo "DTSDKName: $DTSDK"
+          test "$DTSDK" = "iphonesimulator27.1"
