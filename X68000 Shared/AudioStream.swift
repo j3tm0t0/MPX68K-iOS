@@ -110,6 +110,7 @@ func bridge<T : AnyObject>(_ ptr : UnsafeRawPointer) -> T {
     // return unsafeBitCast(ptr, T.self) // ***
 }
 
+
 func outputCallback(_ data: UnsafeMutableRawPointer?, queue: AudioQueueRef, buffer: AudioQueueBufferRef) {
     
     let audioData = buffer.pointee.mAudioData
@@ -144,7 +145,13 @@ class AudioStream {
     var dataFormat:     AudioStreamBasicDescription
     var queue:          AudioQueueRef? = nil
 
-    var buffers =       [AudioQueueBufferRef?](repeating: nil, count: 4)  // Increased buffer count for stability
+    // iOS: 3 buffers x ~25ms for low latency (the refill callback covers
+    // underruns). macOS keeps the original 4 x ~100ms: this file is shared.
+    #if os(iOS)
+    var buffers =       [AudioQueueBufferRef?](repeating: nil, count: 3)
+    #else
+    var buffers =       [AudioQueueBufferRef?](repeating: nil, count: 4)
+    #endif
 
     var bufferByteSize: UInt32
     private var framesPerBuffer: UInt32 = 0
@@ -170,8 +177,15 @@ class AudioStream {
             mReserved:          0
         )
 
-        // Calculate buffer size based on sample rate to provide ~100ms of audio buffer for stability
-        let bufferDurationSeconds: Float64 = 0.1  // 100ms for better stability and reduced stuttering
+        // Calculate buffer size based on sample rate. On iOS ~25ms per buffer
+        // keeps action-game sound latency low; the output callback synchronously
+        // generates any shortfall, so small buffers do not underrun into silence.
+        // macOS keeps the original ~100ms.
+        #if os(iOS)
+        let bufferDurationSeconds: Float64 = 0.025
+        #else
+        let bufferDurationSeconds: Float64 = 0.1
+        #endif
         let framesPerBuffer = UInt32(Float64(samplingrate) * bufferDurationSeconds)
         self.framesPerBuffer = framesPerBuffer
         bufferByteSize = framesPerBuffer * dataFormat.mBytesPerFrame
@@ -267,6 +281,8 @@ class AudioStream {
     func play()
     {
         debugLog("Audio Play", category: .audio)
+        // Always start: harmless on a running queue, and the only way back after the
+        // system stopped it (a call, Siri) without telling us when.
         if let queue = self.queue {
             let result = AudioQueueStart(queue, nil)
             if result != noErr {
@@ -285,7 +301,7 @@ class AudioStream {
             }
         }
     }
-    
+
     func pause()
     {
         debugLog("Audio Pause", category: .audio)
