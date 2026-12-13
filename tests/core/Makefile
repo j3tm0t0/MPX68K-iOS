@@ -13,7 +13,7 @@ CFLAGS += -Wall -g $(SAN) \
 
 # Test binaries are phony so edits to the (space-containing) core source
 # paths always trigger a rebuild; the builds are cheap.
-.PHONY: all run clean test_disk_d88 test_crtc_timing test_mfp_hsync test_scrbuf test_fdd_mount test_sram_scsi test_sram_memsize test_dc_block test_adpcm test_sysport test_cyberstick test_scc_rs232c test_c68k_buserr
+.PHONY: all run clean test_disk_d88 test_crtc_timing test_mfp_hsync test_scrbuf test_fdd_mount test_sram_scsi test_sram_memsize test_dc_block test_dswin_backlog test_adpcm test_sysport test_cyberstick test_scc_rs232c test_c68k_buserr test_sprite_decode
 
 all: run
 
@@ -45,6 +45,9 @@ test_sram_memsize:
 test_dc_block:
 	$(CC) $(CFLAGS) -o $@ test_dc_block.c -lm
 
+test_dswin_backlog:
+	$(CC) $(CFLAGS) -I "$(PX68K)/fmgen" -o $@ test_dswin_backlog.c "$(PX68K)/x11/dswin.c" -lpthread -lm
+
 test_adpcm:
 	$(CC) $(CFLAGS) -o $@ test_adpcm.c "$(PX68K)/x68k/adpcm.c" -lm
 
@@ -64,7 +67,14 @@ test_c68k_buserr:
 	$(CC) $(CFLAGS) -w -DC68K_NO_JUMP_TABLE -DHAVE_C68K -o $@ test_c68k_buserr.c \
 		"$(PX68K)/m68000/c68k/c68k.c" "$(PX68K)/m68000/c68k/c68kexec.c"
 
-run: test_disk_d88 test_crtc_timing test_mfp_hsync test_scrbuf test_fdd_mount test_sram_scsi test_sram_memsize test_dc_block test_adpcm test_sysport test_cyberstick test_scc_rs232c test_c68k_buserr
+# The real memory map (mem_wrap.c) and DMAC (dmac.c) on the 68000 core, every
+# other device but the sprite controller stubbed.
+test_sprite_decode:
+	$(CC) $(CFLAGS) -w -DC68K_NO_JUMP_TABLE -DHAVE_C68K -I "$(PX68K)/fmgen" -o $@ test_sprite_decode.c \
+		"$(PX68K)/x68k/mem_wrap.c" "$(PX68K)/x68k/dmac.c" "$(PX68K)/x68k/crtc_timing.c" \
+		"$(PX68K)/m68000/c68k/c68k.c" "$(PX68K)/m68000/c68k/c68kexec.c"
+
+run: test_disk_d88 test_crtc_timing test_mfp_hsync test_scrbuf test_fdd_mount test_sram_scsi test_sram_memsize test_dc_block test_dswin_backlog test_adpcm test_sysport test_cyberstick test_scc_rs232c test_c68k_buserr test_sprite_decode
 	./test_disk_d88
 	./test_crtc_timing
 	./test_mfp_hsync
@@ -73,11 +83,15 @@ run: test_disk_d88 test_crtc_timing test_mfp_hsync test_scrbuf test_fdd_mount te
 	./test_sram_scsi
 	./test_sram_memsize
 	./test_dc_block
+	./test_dswin_backlog
 	./test_adpcm
 	./test_sysport
 	./test_cyberstick
 	./test_scc_rs232c
 	./test_c68k_buserr
+	./test_sprite_decode
+	@if command -v swiftc >/dev/null 2>&1; then sh ../xeijrom/run-host-tests.sh; \
+	else echo "Skipping XEiJ image tests (swiftc not found)"; fi
 
 clean:
-	rm -f test_disk_d88 test_crtc_timing test_mfp_hsync test_scrbuf test_fdd_mount test_sram_scsi test_sram_memsize test_dc_block test_adpcm test_sysport test_cyberstick test_scc_rs232c test_c68k_buserr _test_image.d88
+	rm -f test_disk_d88 test_crtc_timing test_mfp_hsync test_scrbuf test_fdd_mount test_sram_scsi test_sram_memsize test_dc_block test_dswin_backlog test_adpcm test_sysport test_cyberstick test_scc_rs232c test_c68k_buserr test_sprite_decode _test_image.d88
